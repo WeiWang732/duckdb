@@ -232,7 +232,21 @@ StructTypeInfo::StructTypeInfo(child_list_t<LogicalType> child_types_p)
 
 bool StructTypeInfo::EqualsInternal(const LogicalTypeInfo *other_p) const {
 	auto &other = other_p->Cast<StructTypeInfo>();
-	return child_types == other.child_types;
+	if (child_types.size() != other.child_types.size()) {
+		return false;
+	}
+	for (idx_t i = 0; i < child_types.size(); i++) {
+		auto &name = child_types[i].first;
+		auto &other_name = other.child_types[i].first;
+		// case-sensitive: equal types are interchangeable, and field names are emitted verbatim (e.g. by to_json)
+		if (std::string_view(name.c_str(), name.size()) != std::string_view(other_name.c_str(), other_name.size())) {
+			return false;
+		}
+		if (child_types[i].second != other.child_types[i].second) {
+			return false;
+		}
+	}
+	return true;
 }
 
 hash_t StructTypeInfo::HashInternal() const {

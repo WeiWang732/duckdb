@@ -1,0 +1,106 @@
+# name: test/sql/types/struct/struct_field_name_case.test
+# description: Structs whose field names differ only in case are different types (issue #30734)
+# group: [struct]
+
+require json
+
+statement ok
+CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x);
+
+query II
+SELECT to_json({'id': x}), to_json({'ID': x}) FROM t ORDER BY x
+----
+{"id":1}	{"ID":1}
+{"id":2}	{"ID":2}
+
+query II
+SELECT {'id': x}::VARCHAR, {'ID': x}::VARCHAR FROM t ORDER BY x
+----
+{'id': 1}	{'ID': 1}
+{'id': 2}	{'ID': 2}
+
+query II
+SELECT max(to_json({'id': x})), max(to_json({'ID': x})) FROM t
+----
+{"id":2}	{"ID":2}
+
+query III
+SELECT to_json({'id': x}), to_json({'Id': x}), to_json({'ID': x}) FROM t ORDER BY x
+----
+{"id":1}	{"Id":1}	{"ID":1}
+{"id":2}	{"Id":2}	{"ID":2}
+
+query II
+SELECT typeof({'id': x}), typeof({'ID': x}) FROM t LIMIT 1
+----
+STRUCT(id INTEGER)	STRUCT(ID INTEGER)
+
+query II
+SELECT row_to_json({'id': x}), row_to_json({'ID': x}) FROM t ORDER BY x
+----
+{"id":1}	{"ID":1}
+{"id":2}	{"ID":2}
+
+query II
+SELECT to_json(struct_pack(id := x)), to_json(struct_pack(ID := x)) FROM t ORDER BY x
+----
+{"id":1}	{"ID":1}
+{"id":2}	{"ID":2}
+
+# map values of different struct types cannot be concatenated, as in v1.5.6
+statement error
+SELECT map_concat(MAP {'a': {'id': x}}, MAP {'b': {'ID': x}}) FROM t
+----
+'value' type of map differs between arguments
+
+# an explicit cast to a struct whose field name differs only in case renames the field
+query II
+SELECT typeof({'id': 1}::STRUCT(ID INTEGER)), to_json({'id': 1}::STRUCT(ID INTEGER))
+----
+STRUCT(ID INTEGER)	{"ID":1}
+
+# controls: a single expression alone keeps its own key, and field access stays case-insensitive
+query I
+SELECT to_json({'ID': x}) FROM t ORDER BY x
+----
+{"ID":1}
+{"ID":2}
+
+query III
+SELECT {'ID': 1}.id, struct_extract({'ID': 1}, 'id'), {'id': 1}.ID
+----
+1	1	1
+
+statement ok
+PRAGMA disable_optimizer
+
+query II
+SELECT to_json({'id': x}), to_json({'ID': x}) FROM t ORDER BY x
+----
+{"id":1}	{"ID":1}
+{"id":2}	{"ID":2}
+
+query II
+SELECT max(to_json({'id': x})), max(to_json({'ID': x})) FROM t
+----
+{"id":2}	{"ID":2}
+
+query II
+SELECT max({'id': x}::VARCHAR), max({'ID': x}::VARCHAR) FROM t
+----
+{'id': 2}	{'ID': 2}
+
+query III
+SELECT max(to_json({'id': x})), max(to_json({'Id': x})), max(to_json({'ID': x})) FROM t
+----
+{"id":2}	{"Id":2}	{"ID":2}
+
+query II
+SELECT max(row_to_json({'id': x})), max(row_to_json({'ID': x})) FROM t
+----
+{"id":2}	{"ID":2}
+
+query II
+SELECT max(to_json(struct_pack(id := x))), max(to_json(struct_pack(ID := x))) FROM t
+----
+{"id":2}	{"ID":2}
